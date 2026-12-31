@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VolSketch | Interactive Options Pricing Sandbox</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --navy: #041E42;
+      --accent: #3b82f6;
+      --bg: #1e293b;
+      --card: #0f172a;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); line-height: 1.5; }
+
+    header {
+      background: var(--navy);
+      color: white;
+      padding: 1.25rem 2rem;
+      border-bottom: 4px solid #475569;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+    }
+    header h1 { font-size: 1.45rem; letter-spacing: 0.4px; }
+    header p { font-size: 0.88rem; color: #cbd5e1; margin-top: 0.2rem; }
+    .pill {
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 0.35rem 0.75rem;
+      border-radius: 999px;
+      background: rgba(59, 130, 246, 0.18);
+      border: 1px solid rgba(59, 130, 246, 0.45);
+      color: #93c5fd;
+    }
+
+    .container { max-width: 1120px; margin: 1.75rem auto; padding: 0 1.25rem; }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1.25rem;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1.25rem;
+      margin-bottom: 1.25rem;
+    }
+    .kpi-label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 600; }
+    .kpi-value { font-size: 1.75rem; font-weight: 700; color: #f8fafc; margin-top: 0.2rem; }
+    .kpi-sub { font-size: 0.8rem; color: var(--muted); margin-top: 0.2rem; }
+
+    .vol-low { color: #38bdf8; }
+    .vol-med { color: var(--amber); }
+    .vol-high { color: var(--red); }
+    .pos { color: var(--green); }
+    .neg { color: var(--red); }
+
+    /* Toolbar */
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      margin-bottom: 0.85rem;
+    }
+    .btn-group { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+    h2 { font-size: 1.05rem; color: #f8fafc; font-weight: 600; }
+    button {
+      background: #1e293b;
+      color: #e2e8f0;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.4rem 0.75rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    button:hover { background: #334155; border-color: #64748b; }
+    button.active { background: var(--accent); border-color: var(--accent); color: white; }
+
+    /* Canvas Wrapper */
+    .canvas-wrap {
+      position: relative;
+      width: 100%;
+      height: 320px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #0b1220;
+      overflow: hidden;
+      touch-action: none;
+      cursor: crosshair;
+    }
+    canvas#drawCanvas { display: block; width: 100%; height: 100%; }
+    .canvas-hint {
+      position: absolute;
+      bottom: 8px;
+      right: 12px;
+      font-size: 0.75rem;
+      color: rgba(148, 163, 184, 0.75);
+      pointer-events: none;
+    }
+
+    /* Two-column split */
+    .split {
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 1.25rem;
+      margin-bottom: 1.25rem;
+    }
+    @media (max-width: 820px) { .split { grid-template-columns: 1fr; } }
+    .split .card { margin-bottom: 0; }
+
+    /* Sliders */
+    .control-row { margin-bottom: 1rem; }
+    .control-row:last-child { margin-bottom: 0; }
+    .control-header { display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 0.35rem; }
+    .control-header span:first-child { color: #cbd5e1; font-weight: 500; }
+    .control-header span:last-child { color: #f8fafc; font-weight: 700; font-variant-numeric: tabular-nums; }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    /* Greeks Grid */
+    .greeks-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 0.85rem;
+      margin-top: 0.85rem;
+    }
+    .greek-box {
+      background: #1e293b;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.85rem 1rem;
+    }
+    .greek-name { font-size: 0.75rem; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+    .greek-val { font-size: 1.35rem; font-weight: 700; color: #f8fafc; margin-top: 0.15rem; font-variant-numeric: tabular-nums; }
+    .greek-desc { font-size: 0.73rem; color: var(--muted); margin-top: 0.15rem; }
+
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 0.6rem;
+      margin-bottom: 1rem;
+    }
+
+    .footer-note {
+      font-size: 0.8rem;
+      color: var(--muted);
+      line-height: 1.55;
+      border-top: 1px solid var(--border);
+      padding-top: 1rem;
+      margin-top: 0.5rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>VolSketch — Interactive Options Pricing Sandbox</h1>
+      <p>Draw a stock price path • Observe annualized realized volatility • Price European Calls &amp; Puts via Black-Scholes</p>
+    </div>
+    <div class="pill" title="Black-Scholes uses forward-looking implied volatility. This sandbox substitutes backward-looking realized volatility from your drawn path as an interactive proxy.">
+      Realized Vol → BS Implied Vol Proxy
+    </div>
+  </header>
+
+  <div class="container">
+    <!-- Row 1: Live KPIs -->
+    <div class="kpi-grid">
+      <div class="card">
+        <div class="kpi-label">Realized Volatility (σ)</div>
+        <div class="kpi-value" id="kpi-vol">—</div>
+        <div class="kpi-sub" id="kpi-vol-sub">Annualized from 63 daily returns</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Call Option Price</div>
+        <div class="kpi-value" id="kpi-call">—</div>
+        <div class="kpi-sub" id="kpi-call-sub">Intrinsic: — | Time: —</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Put Option Price</div>
+        <div class="kpi-value" id="kpi-put">—</div>
+        <div class="kpi-sub" id="kpi-put-sub">Intrinsic: — | Time: —</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Spot / Final Price (S)</div>
+        <div class="kpi-value" id="kpi-spot">—</div>
+        <div class="kpi-sub" id="kpi-ret">Path Return: —</div>
+      </div>
+    </div>
+
+    <!-- Row 2: Interactive Drawing Canvas -->
+    <div class="card">
+      <div class="toolbar">
+        <h2>Draw Price Path (<span id="window-label">3 Months / 63 Trading Days</span>)</h2>
+        <div class="btn-group">
+          <button id="btn-1m">1M</button>
+          <button id="btn-3m" class="active">3M</button>
+          <span style="color:#475569; margin:0 0.15rem;">|</span>
+          <button data-preset="calm">Calm Drift</button>
+          <button data-preset="choppy">Choppy Sideways</button>
+          <button data-preset="crash">Crash &amp; Rebound</button>
+          <button data-preset="flat">Flat ($100)</button>
+        </div>
+      </div>
+      <div class="canvas-wrap">
+        <canvas id="drawCanvas"></canvas>
+        <div class="canvas-hint">Click &amp; drag across the chart to draw • Dashed line = Strike (K)</div>
+      </div>
+    </div>
+
+    <!-- Row 3: Controls + Greeks -->
+    <div class="split">
+      <div class="card">
+        <div class="card-head">
+          <h2>Option Parameters</h2>
+          <div class="btn-group">
+            <button id="toggle-call" class="active">Call</button>
+            <button id="toggle-put">Put</button>
+          </div>
+        </div>
+        <div class="control-row">
+          <div class="control-header">
+            <span>Strike Price (K)</span>
+            <span id="val-strike">$100.00</span>
+          </div>
+          <input type="range" id="slider-strike" min="70" max="130" step="1" value="100" />
+        </div>
+        <div class="control-row">
+          <div class="control-header">
+            <span>Days to Expiration (T)</span>
+            <span id="val-dte">30 days</span>
+          </div>
+          <input type="range" id="slider-dte" min="1" max="365" step="1" value="30" />
+        </div>
+        <div class="control-row">
+          <div class="control-header">
+            <span>Risk-Free Rate (r)</span>
+            <span id="val-rate">4.25%</span>
+          </div>
+          <input type="range" id="slider-rate" min="0" max="10" step="0.25" value="4.25" />
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>The Greeks (<span id="greek-type-label">Call</span>)</h2>
+          <span style="font-size:0.78rem; color:var(--muted);" id="moneyness-label">ATM</span>
+        </div>
+        <div class="greeks-grid">
+          <div class="greek-box">
+            <div class="greek-name">Delta (Δ)</div>
+            <div class="greek-val" id="g-delta">—</div>
+            <div class="greek-desc">Per $1 move in Spot</div>
+          </div>
+          <div class="greek-box">
+            <div class="greek-name">Gamma (Γ)</div>
+            <div class="greek-val" id="g-gamma">—</div>
+            <div class="greek-desc">Delta change per $1</div>
+          </div>
+          <div class="greek-box">
+            <div class="greek-name">Theta (Θ)</div>
+            <div class="greek-val" id="g-theta">—</div>
+            <div class="greek-desc">Daily time decay</div>
+          </div>
+          <div class="greek-box">
+            <div class="greek-name">Vega (ν)</div>
+            <div class="greek-val" id="g-vega">—</div>
+            <div class="greek-desc">Per +1% move in vol</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Row 4: Payoff Diagram -->
+    <div class="card">
+      <div class="card-head">
+        <h2>Expiration Profit &amp; Loss (<span id="payoff-type-label">Long Call</span>)</h2>
+        <span style="font-size:0.82rem; color:var(--muted);">Break-Even: <strong id="breakeven-val" style="color:#f8fafc;">—</strong></span>
+      </div>
+      <canvas id="payoffChart" height="90"></canvas>
+      <p class="footer-note">
+        <strong>Methodology:</strong> Daily log returns r<sub>t</sub> = ln(P<sub>t</sub> / P<sub>t−1</sub>) are computed across the drawn price path and annualized via σ = std(r<sub>t</sub>) × √252. This realized volatility is substituted into the European Black-Scholes-Merton formula (zero dividends, q = 0) as a proxy for market-implied volatility. Educational simulation only.
+      </p>
+    </div>
+  </div>
+
+  <script>
+    // ---------- State ----------
+    const MIN_PRICE = 50;
+    const MAX_PRICE = 150;
+    let numPoints = 63; // 3M default (63 trading days)
+    let prices = [];
+    let selectedType = 'call';
+    let isDrawing = false;
+    let lastDrawIdx = null;
+    let payoffChart = null;
+
+    const canvas = document.getElementById('drawCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // ---------- Math Helpers (Normal PDF / CDF / Black-Scholes) ----------
+    function normalPDF(x) {
+      return Math.exp(-0.5 * x * x) / Math.sqrt(2 * Math.PI);
+    }
+
+    function erf(x) {
+      const sign = x >= 0 ? 1 : -1;
+      x = Math.abs(x);
+      const a1 = 0.254829592, a2 = -0.284496736, a3 = 1.421413741;
+      const a4 = -1.453152027, a5 = 1.061405429, p = 0.3275911;
+      const t = 1 / (1 + p * x);
+      const y = 1 - (((((a5 * t + a4) * t) + a3) * t + a2) * t + a1) * t * Math.exp(-x * x);
+      return sign * y;
+    }
+
+    function normalCDF(x) {
+      return 0.5 * (1 + erf(x / Math.SQRT2));
+    }
+
+    function calcRealizedVol(arr) {
+      const logReturns = [];
+      for (let i = 1; i < arr.length; i++) {
+        const p0 = Math.max(arr[i - 1], 0.01);
+        const p1 = Math.max(arr[i], 0.01);
+        logReturns.push(Math.log(p1 / p0));
+      }
+      const n = logReturns.length;
+      if (n < 2) return 0;
+      const mean = logReturns.reduce((a, b) => a + b, 0) / n;
+      const variance = logReturns.reduce((sum, r) => sum + (r - mean) ** 2, 0) / (n - 1);
+      return Math.sqrt(variance) * Math.sqrt(252);
+    }
+
+    function blackScholes(S, K, T, r, sigma) {
+      // Zero-volatility guardrail
+      if (sigma <= 1e-6 || T <= 1e-6) {
+        const df = Math.exp(-r * T);
+        const call = Math.max(0, S - K * df);
+        const put = Math.max(0, K * df - S);
+        return {
+          call, put,
+          callDelta: S > K ? 1 : 0,
+          putDelta: S < K ? -1 : 0,
+          gamma: 0,
+          callTheta: 0,
+          putTheta: 0,
+          vega: 0
+        };
+      }
+
+      const sqrtT = Math.sqrt(T);
+      const d1 = (Math.log(S / K) + (r + 0.5 * sigma * sigma) * T) / (sigma * sqrtT);
+      const d2 = d1 - sigma * sqrtT;
+      const df = Math.exp(-r * T);
+
+      const call = S * normalCDF(d1) - K * df * normalCDF(d2);
+      const put = K * df * normalCDF(-d2) - S * normalCDF(-d1);
+
+      const pdfD1 = normalPDF(d1);
+      const callDelta = normalCDF(d1);
+      const putDelta = callDelta - 1;
+      const gamma = pdfD1 / (S * sigma * sqrtT);
+      const vega = (S * pdfD1 * sqrtT) / 100; // per +1% vol move
+      const callTheta = (-(S * pdfD1 * sigma) / (2 * sqrtT) - r * K * df * normalCDF(d2)) / 365;
+      const putTheta = (-(S * pdfD1 * sigma) / (2 * sqrtT) + r * K * df * normalCDF(-d2)) / 365;
+
+      return { call, put, callDelta, putDelta, gamma, callTheta, putTheta, vega };
+    }
+
+    // ---------- Preset Generators ----------
+    function applyPreset(name) {
+      const arr = [];
+      for (let i = 0; i < numPoints; i++) {
+        const t = i / (numPoints - 1);
+        let p = 100;
+        if (name === 'calm') {
+          p = 96 + 10 * t + Math.sin(t * Math.PI * 5) * 1.1;
+        } else if (name === 'choppy') {
+          p = 100 + Math.sin(t * Math.PI * 12) * 8 + Math.cos(t * Math.PI * 23) * 4;
+        } else if (name === 'crash') {
+          const crash = t < 0.45 ? -28 * Math.pow(t / 0.45, 1.5) : -28 * (1 - Math.pow((t - 0.45) / 0.55, 0.8));
+          p = 106 + crash + Math.sin(t * Math.PI * 16) * 2.5;
+        } else if (name === 'flat') {
+          p = 100;
+        }
+        arr.push(Math.min(MAX_PRICE - 2, Math.max(MIN_PRICE + 2, p)));
+      }
+      prices = arr;
+      updateAll();
+    }
+
+    // ---------- Canvas Drawing ----------
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      renderPath();
+    }
+
+    function priceToY(p, h) {
+      const padTop = 18, padBot = 24;
+      const ratio = (p - MIN_PRICE) / (MAX_PRICE - MIN_PRICE);
+      return (h - padBot) - ratio * (h - padTop - padBot);
+    }
+
+    function yToPrice(y, h) {
+      const padTop = 18, padBot = 24;
+      const ratio = ((h - padBot) - y) / (h - padTop - padBot);
+      return Math.min(MAX_PRICE, Math.max(MIN_PRICE, MIN_PRICE + ratio * (MAX_PRICE - MIN_PRICE)));
+    }
+
+    function renderPath() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const w = rect.width, h = rect.height;
+      ctx.clearRect(0, 0, w, h);
+
+      // Grid lines
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+      ctx.lineWidth = 1;
+      ctx.fillStyle = '#64748b';
+      ctx.font = '11px -apple-system, sans-serif';
+      for (let p = 60; p <= 140; p += 20) {
+        const y = priceToY(p, h);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+        ctx.fillText(`$${p}`, 8, y - 4);
+      }
+
+      // Strike price dashed line
+      const K = parseFloat(document.getElementById('slider-strike').value);
+      const ky = priceToY(K, h);
+      ctx.save();
+      ctx.setLineDash([6, 5]);
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.7)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(0, ky);
+      ctx.lineTo(w, ky);
+      ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillText(`Strike $${K}`, w - 72, ky - 6);
+
+      if (prices.length < 2) return;
+
+      // Area fill under path
+      ctx.beginPath();
+      prices.forEach((p, i) => {
+        const x = (i / (prices.length - 1)) * w;
+        const y = priceToY(p, h);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.lineTo(w, h - 24);
+      ctx.lineTo(0, h - 24);
+      ctx.closePath();
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, 'rgba(59, 130, 246, 0.25)');
+      grad.addColorStop(1, 'rgba(59, 130, 246, 0.0)');
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // Main price line
+      ctx.beginPath();
+      prices.forEach((p, i) => {
+        const x = (i / (prices.length - 1)) * w;
+        const y = priceToY(p, h);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = '#3b82f6';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      // Ending Spot dot
+      const lastX = w;
+      const lastY = priceToY(prices[prices.length - 1], h);
+      ctx.beginPath();
+      ctx.arc(lastX - 4, lastY, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fill();
+      ctx.strokeStyle = '#3b82f6';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    function handlePointer(e) {
+      const rect = canvas.getBoundingClientRect();
+      const x = Math.min(Math.max(e.clientX - rect.left, 0), rect.width);
+      const y = Math.min(Math.max(e.clientY - rect.top, 0), rect.height);
+      const idx = Math.round((x / rect.width) * (numPoints - 1));
+      const price = yToPrice(y, rect.height);
+
+      if (lastDrawIdx !== null && Math.abs(idx - lastDrawIdx) > 1) {
+        const startIdx = Math.min(lastDrawIdx, idx);
+        const endIdx = Math.max(lastDrawIdx, idx);
+        const startP = prices[lastDrawIdx];
+        const endP = price;
+        for (let i = startIdx; i <= endIdx; i++) {
+          const frac = (i - lastDrawIdx) / (idx - lastDrawIdx);
+          prices[i] = startP + frac * (endP - startP);
+        }
+      } else {
+        prices[idx] = price;
+      }
+      lastDrawIdx = idx;
+      updateAll();
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      isDrawing = true;
+      lastDrawIdx = null;
+      canvas.setPointerCapture(e.pointerId);
+      handlePointer(e);
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!isDrawing) return;
+      handlePointer(e);
+    });
+    canvas.addEventListener('pointerup', () => { isDrawing = false; lastDrawIdx = null; });
+    canvas.addEventListener('pointercancel', () => { isDrawing = false; lastDrawIdx = null; });
+
+    // ---------- Update KPIs, Greeks, Payoff ----------
+    function updateAll() {
+      const K = parseFloat(document.getElementById('slider-strike').value);
+      const dte = parseInt(document.getElementById('slider-dte').value, 10);
+      const r = parseFloat(document.getElementById('slider-rate').value) / 100;
+      const T = dte / 365;
+
+      const S = prices[prices.length - 1];
+      const startP = prices[0];
+      const retPct = ((S / startP) - 1) * 100;
+      const sigma = calcRealizedVol(prices);
+      const bs = blackScholes(S, K, T, r, sigma);
+
+      // Vol KPI
+      const volPct = sigma * 100;
+      const volEl = document.getElementById('kpi-vol');
+      volEl.textContent = `${volPct.toFixed(1)}%`;
+      volEl.className = 'kpi-value ' + (volPct < 20 ? 'vol-low' : volPct < 45 ? 'vol-med' : 'vol-high');
+      document.getElementById('kpi-vol-sub').textContent = `Annualized from ${numPoints} trading days`;
+
+      // Call / Put KPIs
+      const callIntrinsic = Math.max(0, S - K);
+      const putIntrinsic = Math.max(0, K - S);
+      document.getElementById('kpi-call').textContent = `$${bs.call.toFixed(2)}`;
+      document.getElementById('kpi-call-sub').textContent = `Intrinsic: $${callIntrinsic.toFixed(2)} | Time: $${Math.max(0, bs.call - callIntrinsic).toFixed(2)}`;
+      document.getElementById('kpi-put').textContent = `$${bs.put.toFixed(2)}`;
+      document.getElementById('kpi-put-sub').textContent = `Intrinsic: $${putIntrinsic.toFixed(2)} | Time: $${Math.max(0, bs.put - putIntrinsic).toFixed(2)}`;
+
+      // Spot KPI
+      document.getElementById('kpi-spot').textContent = `$${S.toFixed(2)}`;
+      const retEl = document.getElementById('kpi-ret');
+      retEl.innerHTML = `Path Return: <span class="${retPct >= 0 ? 'pos' : 'neg'}">${retPct >= 0 ? '+' : ''}${retPct.toFixed(2)}%</span>`;
+
+      // Greeks
+      const isCall = selectedType === 'call';
+      document.getElementById('greek-type-label').textContent = isCall ? 'Call' : 'Put';
+      document.getElementById('payoff-type-label').textContent = isCall ? 'Long Call' : 'Long Put';
+      document.getElementById('g-delta').textContent = (isCall ? bs.callDelta : bs.putDelta).toFixed(3);
+      document.getElementById('g-gamma').textContent = bs.gamma.toFixed(4);
+      document.getElementById('g-theta').textContent = `$${(isCall ? bs.callTheta : bs.putTheta).toFixed(3)}`;
+      document.getElementById('g-vega').textContent = `$${bs.vega.toFixed(3)}`;
+
+      // Moneyness tag
+      const diff = S - K;
+      let mText = 'ATM';
+      if (Math.abs(diff) >= 1) {
+        mText = isCall ? (diff > 0 ? 'ITM' : 'OTM') : (diff < 0 ? 'ITM' : 'OTM');
+      }
+      document.getElementById('moneyness-label').textContent = mText;
+
+      // Break-even
+      const prem = isCall ? bs.call : bs.put;
+      const be = isCall ? K + prem : K - prem;
+      document.getElementById('breakeven-val').textContent = `$${be.toFixed(2)}`;
+
+      renderPath();
+      renderPayoff(K, prem, isCall);
+    }
+
+    function renderPayoff(K, prem, isCall) {
+      const labels = [], pnl = [];
+      for (let s = 60; s <= 140; s += 2) {
+        labels.push(`$${s}`);
+        const intrinsic = isCall ? Math.max(0, s - K) : Math.max(0, K - s);
+        pnl.push(+(intrinsic - prem).toFixed(2));
+      }
+
+      if (!payoffChart) {
+        payoffChart = new Chart(document.getElementById('payoffChart'), {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [{
+              label: 'P&L at Expiration ($)',
+              data: pnl,
+              borderWidth: 2.25,
+              pointRadius: 0,
+              fill: { target: 'origin', above: 'rgba(34,197,94,0.16)', below: 'rgba(239,68,68,0.16)' },
+              segment: {
+                borderColor: (c) => (c.p1.parsed.y >= 0 ? '#22c55e' : '#ef4444')
+              }
+            }]
+          },
+          options: {
+            responsive: true,
+            animation: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: { legend: { display: false } },
+            scales: {
+              x: { ticks: { color: '#94a3b8', maxTicksLimit: 9 }, grid: { color: 'rgba(148,163,184,0.08)' } },
+              y: {
+                ticks: { color: '#94a3b8', callback: (v) => `$${v}` },
+                grid: { color: (c) => c.tick.value === 0 ? 'rgba(248,250,252,0.45)' : 'rgba(148,163,184,0.08)' }
+              }
+            }
+          }
+        });
+      } else {
+        payoffChart.data.labels = labels;
+        payoffChart.data.datasets[0].data = pnl;
+        payoffChart.update();
+      }
+    }
+
+    // ---------- Event Listeners ----------
+    document.getElementById('slider-strike').addEventListener('input', (e) => {
+      document.getElementById('val-strike').textContent = `$${parseFloat(e.target.value).toFixed(2)}`;
+      updateAll();
+    });
+    document.getElementById('slider-dte').addEventListener('input', (e) => {
+      document.getElementById('val-dte').textContent = `${e.target.value} days`;
+      updateAll();
+    });
+    document.getElementById('slider-rate').addEventListener('input', (e) => {
+      document.getElementById('val-rate').textContent = `${parseFloat(e.target.value).toFixed(2)}%`;
+      updateAll();
+    });
+
+    document.querySelectorAll('[data-preset]').forEach(btn => {
+      btn.addEventListener('click', () => applyPreset(btn.dataset.preset));
+    });
+
+    document.getElementById('toggle-call').addEventListener('click', () => {
+      selectedType = 'call';
+      document.getElementById('toggle-call').classList.add('active');
+      document.getElementById('toggle-put').classList.remove('active');
+      updateAll();
+    });
+    document.getElementById('toggle-put').addEventListener('click', () => {
+      selectedType = 'put';
+      document.getElementById('toggle-put').classList.add('active');
+      document.getElementById('toggle-call').classList.remove('active');
+      updateAll();
+    });
+
+    document.getElementById('btn-1m').addEventListener('click', () => {
+      numPoints = 21;
+      document.getElementById('btn-1m').classList.add('active');
+      document.getElementById('btn-3m').classList.remove('active');
+      document.getElementById('window-label').textContent = '1 Month / 21 Trading Days';
+      applyPreset('choppy');
+    });
+    document.getElementById('btn-3m').addEventListener('click', () => {
+      numPoints = 63;
+      document.getElementById('btn-3m').classList.add('active');
+      document.getElementById('btn-1m').classList.remove('active');
+      document.getElementById('window-label').textContent = '3 Months / 63 Trading Days';
+      applyPreset('choppy');
+    });
+
+    window.addEventListener('resize', resizeCanvas);
+
+    // Initialize
+    applyPreset('choppy');
+    resizeCanvas();
+  </script>
+</body>
+</html>
